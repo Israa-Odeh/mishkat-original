@@ -19,6 +19,7 @@ const description =
   "منصة لإعداد خطط حفظ القرآن الكريم ومراجعته بحسب المقدار وعدد اللقاءات الأسبوعية، في جدول جاهز للطباعة يشمل الحفظ الجديد والمراجعة القريبة والبعيدة والاختبارات.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://mishkat-hifz-planner.vercel.app"),
   title: {
     default: title,
     template: "%s | مِشكاة",
@@ -29,6 +30,11 @@ export const metadata: Metadata = {
     type: "website",
     locale: "ar",
     siteName: "مِشكاة",
+    title,
+    description,
+  },
+  twitter: {
+    card: "summary_large_image",
     title,
     description,
   },
