@@ -4,6 +4,10 @@
 
 An Arabic (RTL) web app that builds Quran memorization and review plans: new memorization, near review, remote review and exams, in a printable table.
 
+## Live site
+
+<https://mishkat-hifz-planner.vercel.app>
+
 ## Requirements
 
 - Node.js 18.18 or newer
