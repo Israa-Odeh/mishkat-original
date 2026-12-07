@@ -1,0 +1,98 @@
+import type { AyahRef } from "../quran/types";
+import type { Unit } from "./splitMemorization";
+import type { PlanResult } from "./types";
+
+/**
+ * Remote-review distribution algorithm. Kept apart from every other engine so it can be tuned
+ * or replaced without touching memorization or near review.
+ */
+export interface RemoteDistributionConfig {
+  /**
+   * Smallest portion worth reviewing in one meeting, in pages. When the range is too small for the
+   * number of meetings, the portions stay this size and the cycle repeats. 0 = no minimum.
+   */
+  minPortionPages: number;
+}
+
+export const DEFAULT_REMOTE_CONFIG: RemoteDistributionConfig = {
+  minPortionPages: 0.5,
+};
+
+const EPS = 1e-9;
+
+/** One piece of the remote-review range. One full pass over all portions covers the range exactly once. */
+export interface RemotePortion {
+  readonly index: number; // 1-based
+  readonly start: AyahRef;
+  readonly end: AyahRef;
+  readonly startPosition: number;
+  readonly endPosition: number;
+  readonly length: number;
+  readonly ayahCount: number;
+}
+
+const fail = (message: string): PlanResult<never> => ({
+  ok: false,
+  error: { code: "INTERNAL_CHECK_FAILED", message },
+});
+
+/**
+ * Splits the ayat of the range into balanced portions, cutting only at ayah ends
+ * (the cut nearest to the equal-length target; the earlier one on a tie).
+ * `units` must be the contiguous ayat of the range.
+ */
+export function distributeRemote(
+  units: readonly Unit[],
+  meetingsCount: number,
+  config: RemoteDistributionConfig = DEFAULT_REMOTE_CONFIG,
+): PlanResult<RemotePortion[]> {
+  if (units.length === 0) return fail("لا توجد آيات في نطاق المراجعة البعيدة.");
+  if (!Number.isInteger(meetingsCount) || meetingsCount < 1)
+    return fail("عدد اللقاءات غير صالح.");
+  if (!Number.isFinite(config.minPortionPages) || config.minPortionPages < 0)
+    return fail("إعداد الحد الأدنى للمقطع غير صالح.");
+
+  const S = units[0].startPosition;
+  const E = units[units.length - 1].endPosition;
+  const L = E - S;
+  const byMinimum =
+    config.minPortionPages > 0
+      ? Math.max(1, Math.floor(L / config.minPortionPages + EPS))
+      : Infinity;
+  const count = Math.max(1, Math.min(meetingsCount, byMinimum, units.length));
+
+  const cuts: number[] = []; // index of the last ayah of every portion but the final one
+  let prevCut = -1;
+  for (let k = 1; k < count; k++) {
+    const target = S + (k * L) / count;
+    const lo = prevCut + 1;
+    const hi = units.length - 1 - (count - k);
+    let best = lo;
+    for (let i = lo; i <= hi; i++) {
+      if (
+        Math.abs(units[i].endPosition - target) <
+        Math.abs(units[best].endPosition - target) - EPS
+      )
+        best = i;
+    }
+    cuts.push(best);
+    prevCut = best;
+  }
+  cuts.push(units.length - 1);
+
+  const portions: RemotePortion[] = [];
+  let from = 0;
+  cuts.forEach((to, i) => {
+    portions.push({
+      index: i + 1,
+      start: units[from].ayah,
+      end: units[to].ayah,
+      startPosition: units[from].startPosition,
+      endPosition: units[to].endPosition,
+      length: units[to].endPosition - units[from].startPosition,
+      ayahCount: to - from + 1,
+    });
+    from = to + 1;
+  });
+  return { ok: true, value: portions };
+}

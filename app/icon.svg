@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E6C77A"/>
+      <stop offset=".5" stop-color="#B08A3E"/>
+      <stop offset="1" stop-color="#8A6A28"/>
+    </linearGradient>
+    <radialGradient id="bg" cx=".5" cy=".3" r=".9">
+      <stop offset="0" stop-color="#1D6050"/>
+      <stop offset="1" stop-color="#0C2E26"/>
+    </radialGradient>
+    <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBF6E8"/>
+      <stop offset="1" stop-color="#E4D8BC"/>
+    </linearGradient>
+    <clipPath id="arch"><path d="M19 55V31.5C19 23 25.5 17 32 12.2C38.5 17 45 23 45 31.5V55Z"/></clipPath>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="url(#gold)" stroke-width="1.2"/>
+  <rect x="5" y="5" width="54" height="54" rx="11.5" fill="none" stroke="#B08A3E" stroke-opacity=".35" stroke-width=".6"/>
+  <path d="M16 55V31C16 21 24 14 32 8C40 14 48 21 48 31V55Z" fill="#0C2E26" fill-opacity=".55" stroke="url(#gold)" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M19 55V31.5C19 23 25.5 17 32 12.2C38.5 17 45 23 45 31.5V55Z" fill="none" stroke="#B08A3E" stroke-opacity=".5" stroke-width=".7"/>
+  <g clip-path="url(#arch)" stroke="#C9A24D" stroke-width="1.1" stroke-linecap="round" stroke-opacity=".9">
+    <line x1="26.61" y1="38.87" x2="12.23" y2="31.86"/>
+    <line x1="27.54" y1="37.49" x2="19.37" y2="30.12"/>
+    <line x1="28.82" y1="36.41" x2="20.34" y2="22.84"/>
+    <line x1="30.35" y1="35.73" x2="27.31" y2="25.16"/>
+    <line x1="32" y1="35.5" x2="32" y2="19.5"/>
+    <line x1="33.65" y1="35.73" x2="36.69" y2="25.16"/>
+    <line x1="35.18" y1="36.41" x2="43.66" y2="22.84"/>
+    <line x1="36.46" y1="37.49" x2="44.63" y2="30.12"/>
+    <line x1="37.39" y1="38.87" x2="51.77" y2="31.86"/>
+  </g>
+  <circle cx="32" cy="17.5" r="1.4" fill="url(#gold)"/>
+  <path d="M32 53C28 50.2 22.5 49.6 19 50.6V40.2C22.5 39.2 28 39.8 32 42.6Z" fill="url(#pg)"/>
+  <path d="M32 53C36 50.2 41.5 49.6 45 50.6V40.2C41.5 39.2 36 39.8 32 42.6Z" fill="#E4D8BC"/>
+  <path d="M32 42.6V53" stroke="#B08A3E" stroke-width="1"/>
+  <path d="M19 52C22.5 51 28 51.6 32 54.4C36 51.6 41.5 51 45 52" fill="none" stroke="url(#gold)" stroke-width="1" stroke-linecap="round"/>
+  <g stroke="#B08A3E" stroke-opacity=".6" stroke-width=".55" stroke-linecap="round" fill="none">
+    <path d="M21.5 43.6c2.6-.5 5-.2 7 1M21.5 46c2.6-.5 5-.2 7 1"/>
+    <path d="M42.5 43.6c-2.6-.5-5-.2-7 1M42.5 46c-2.6-.5-5-.2-7 1"/>
+  </g>
+</svg>
