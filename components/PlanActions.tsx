@@ -2,8 +2,8 @@ import Link from "next/link";
 import { PrintButton } from "./PrintButton";
 
 const base =
-  "rounded-xl border-2 border-emerald px-5 py-3 text-base font-medium transition md:text-lg";
-const primary = `${base} bg-emerald text-white hover:bg-forest hover:border-forest`;
+  "rounded-xl border-2 border-emerald px-3 py-3 text-center text-base font-medium transition sm:px-5 md:text-lg";
+const primary = `${base} col-span-2 bg-emerald text-white hover:bg-forest hover:border-forest sm:col-auto`;
 const secondary = `${base} text-emerald hover:bg-emerald hover:text-white`;
 
 export function PlanActions({
@@ -14,7 +14,7 @@ export function PlanActions({
   documentTitle: string;
 }) {
   return (
-    <div className="flex flex-wrap gap-3 print:hidden">
+    <div className="grid grid-cols-2 gap-3 print:hidden sm:flex sm:flex-wrap">
       <PrintButton
         label="طباعة / حفظ PDF"
         hint="لحفظ الخطة كملف PDF، اختاري «حفظ كـ PDF» في نافذة الطباعة"
