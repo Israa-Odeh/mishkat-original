@@ -49,6 +49,8 @@ function checkRange(
     errors[kStart] = "صفحة البداية يجب ألا تتجاوز صفحة النهاية.";
 }
 
+/** At least one letter (a field made only of digits or symbols is not a subject). */
+const HAS_LETTER = /\p{L}/u;
 const NAME_PATTERN = /^[\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)*$/u;
 
 export function validateStudentName(raw: string): string | null {
@@ -76,7 +78,11 @@ export function validatePlanForm(v: PlanFormValues): PlanFormErrors {
   checkRange(v.newStart, v.newEnd, "newStart", "newEnd", errors);
   if (v.remoteEnabled)
     checkRange(v.remoteStart, v.remoteEnd, "remoteStart", "remoteEnd", errors);
-  if (v.examMaterial.trim().length > MAX_EXAM_LENGTH)
+  const exam = v.examMaterial.trim();
+  if (exam.length > MAX_EXAM_LENGTH)
     errors.examMaterial = `يجب ألا تزيد مادة الاختبار الفصلي على ${MAX_EXAM_LENGTH} حرفًا.`;
+  else if (exam !== "" && !HAS_LETTER.test(exam))
+    errors.examMaterial =
+      "يجب أن تحتوي مادة الاختبار الفصلي على كلمات، لا أرقام فقط.";
   return errors;
 }

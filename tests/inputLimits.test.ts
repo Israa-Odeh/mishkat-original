@@ -54,6 +54,37 @@ test("exam material at the maximum length is accepted, one over is rejected", ()
   assert.ok(over.examMaterial && over.examMaterial.includes("120"));
 });
 
+test("exam material made only of digits or symbols is rejected", () => {
+  for (const examMaterial of ["2334", "٢٣٣٤", "1", "12 34", "- 5 -", "،،"]) {
+    const errors = validatePlanForm({ ...valid, examMaterial });
+    assert.ok(
+      errors.examMaterial && errors.examMaterial.includes("كلمات"),
+      examMaterial,
+    );
+  }
+});
+
+test("exam material with words is accepted, even when it contains a number", () => {
+  for (const examMaterial of [
+    "",
+    "   ",
+    "جزء عمّ",
+    "جزء 30",
+    "البقرة 2",
+    "سورة البقرة، وآل عمران",
+    "جزء تبارك وجزء عمّ",
+  ]) {
+    const errors = validatePlanForm({ ...valid, examMaterial });
+    assert.equal(errors.examMaterial, undefined, examMaterial);
+  }
+});
+
+test("the server entry point rejects exam material made only of digits", () => {
+  const result = generatePlan(quran, { ...valid, examMaterial: "2334" }, []);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.ok(result.errors.some((e) => e.includes("كلمات")));
+});
+
 test("the server entry point rejects over-long values (hand-edited URL)", () => {
   const result = generatePlan(
     quran,
