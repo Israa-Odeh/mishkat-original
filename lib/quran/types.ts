@@ -94,7 +94,7 @@ export interface JuzInfo {
   endsMidAyah: boolean;
 }
 
-/** Where an ayah ends, in page units: (page - 1) + fraction of the page's physical lines (headers included). */
+/** Where an ayah ends, in page units: (page - 1) + fraction of the page's ayah lines (surah-name and basmallah lines are never counted). */
 export interface AyahEndPosition {
   ayah: AyahRef;
   endPosition: number;

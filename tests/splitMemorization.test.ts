@@ -97,7 +97,7 @@ const key = (s: {
 }) => `${s.start.surah}:${s.start.ayah}-${s.end.surah}:${s.end.ayah}`;
 for (const [page, expected] of [
   [400, ["29:31-29:34", "29:35-29:38"]],
-  [404, ["29:64-29:68", "29:69-30:5"]],
+  [404, ["29:64-29:67", "29:68-30:5"]],
   [600, ["100:6-101:6", "101:7-102:8"]],
   [502, ["45:33-46:1", "46:2-46:5"]],
 ] as const) {
@@ -389,4 +389,37 @@ test("end positions agree with the line data (page 400: ayah 34 ends at about 0.
   const a34 = r.value.find((e) => e.ayah.ayah === 34)!;
   assert.ok(Math.abs(a34.endPosition - 399 - 0.533) < 0.001);
   assert.equal(r.value[r.value.length - 1].endPosition, 400);
+});
+
+test("positions count ayah lines only: surah-name and basmallah lines are not part of the measure", () => {
+  // Page 558 opens with the surah-name and basmallah lines of at-Talaq; they must not move any ayah end.
+  const page = q.getPageLines(558);
+  assert.ok(page.ok);
+  const ayahLines = page.value.filter((l) => l.kind === "ayah");
+  assert.ok(ayahLines.length < page.value.length); // the page does have header lines
+  const r = q.getPageAyahEnds(558);
+  assert.ok(r.ok);
+  const first = r.value[0];
+  // ordinal (among ayah lines only) of the last line of the first ayah
+  const ordinal =
+    ayahLines.findLastIndex(
+      (l) =>
+        l.end?.surah === first.ayah.surah && l.end?.ayah === first.ayah.ayah,
+    ) + 1;
+  assert.ok(ordinal >= 1);
+  const pos = (first.endPosition - 557) * ayahLines.length;
+  assert.ok(pos > ordinal - 1 - 1e-9 && pos <= ordinal + 1e-9);
+  assert.equal(r.value[r.value.length - 1].endPosition, 558);
+});
+
+test("al-Fatiha: its basmallah is ayah 1, so it is counted as a line (page 1 has 7 ayah lines)", () => {
+  const page = q.getPageLines(1);
+  assert.ok(page.ok);
+  assert.equal(page.value.filter((l) => l.kind === "ayah").length, 7);
+  assert.equal(page.value.filter((l) => l.kind === "basmallah").length, 0);
+  const r = q.getPageAyahEnds(1);
+  assert.ok(r.ok);
+  const a1 = r.value.find((e) => e.ayah.ayah === 1)!;
+  assert.ok(Math.abs(a1.endPosition - 1 / 7) < 1e-9); // the first of 7 ayah lines
+  assert.equal(r.value[r.value.length - 1].endPosition, 1);
 });

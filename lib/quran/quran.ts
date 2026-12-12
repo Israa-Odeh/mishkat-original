@@ -127,7 +127,12 @@ export function createQuran(raw: RawQuranData): Quran {
   // page -> ayat ending on it, with end positions in page units
   const pageEnds: AyahEndPosition[][] = pages.map((p) => {
     const out: AyahEndPosition[] = [];
-    const lineCount = p.lines.length;
+    // Only ayah lines are counted: the surah-name and basmallah lines are never part of the measure.
+    // (The basmallah of al-Fatiha is ayah 1, so it is an ayah line and is counted.)
+    const ayahLineNo = new Map<number, number>();
+    for (const ln of p.lines)
+      if (ln.kind === "ayah") ayahLineNo.set(ln.line, ayahLineNo.size + 1);
+    const lineCount = ayahLineNo.size;
     for (const ln of p.lines) {
       if (ln.kind !== "ayah" || !ln.start || !ln.end) continue;
       const list = expand(ln.start, ln.end);
@@ -147,7 +152,9 @@ export function createQuran(raw: RawQuranData): Quran {
           out.push({
             ayah: a,
             endPosition:
-              p.page - 1 + (ln.line - 1 + used / lineWords) / lineCount,
+              p.page -
+              1 +
+              (ayahLineNo.get(ln.line)! - 1 + used / lineWords) / lineCount,
           });
       });
     }
