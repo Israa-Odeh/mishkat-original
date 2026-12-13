@@ -26,7 +26,7 @@ export function SiteHeader() {
           title={CONTACT_EMAIL}
         >
           <p className="hidden font-display text-sm font-bold text-forest sm:block md:text-base">
-            فكرة وتنفيذ: المهندسة إسراء عودة
+            إعداد وتنفيذ: المهندسة إسراء عودة
           </p>
           <AuthorMark size={36} />
         </a>

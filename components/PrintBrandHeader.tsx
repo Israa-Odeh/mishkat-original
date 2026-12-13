@@ -15,7 +15,7 @@ export function PrintBrandHeader() {
       </div>
       <div className="flex items-center gap-2">
         <span className="font-display text-sm font-bold text-forest">
-          فكرة وتنفيذ: المهندسة إسراء عودة
+          إعداد وتنفيذ: المهندسة إسراء عودة
         </span>
         <AuthorMark size={34} flat />
       </div>
