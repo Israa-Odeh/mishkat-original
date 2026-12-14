@@ -60,7 +60,7 @@ test("every invalid input is rejected with a message, never a plan", () => {
     { newStart: "1.5" },
     { newStart: "abc" },
     { newStart: "-3" },
-    { newStart: "٣" },
+    { newStart: "٣abc" },
     { newEnd: "" },
     { newEnd: "0" },
     { newEnd: "605" },

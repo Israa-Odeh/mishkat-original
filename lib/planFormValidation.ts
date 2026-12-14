@@ -20,8 +20,20 @@ export type PlanFormErrors = Partial<Record<keyof PlanFormValues, string>>;
 
 type Parsed = { ok: true; value: number } | { ok: false; error: string };
 
+/**
+ * Arabic-Indic (٠-٩) and Persian (۰-۹) digits become 0-9, and invisible
+ * characters (direction marks, zero-width characters, no-break spaces) are
+ * removed, so a page number typed on any keyboard is read the same way.
+ */
+export function normalizeDigits(raw: string): string {
+  return raw
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00a0]/g, "");
+}
+
 export function parsePageField(raw: string): Parsed {
-  const t = raw.trim();
+  const t = normalizeDigits(raw).trim();
   if (t === "") return { ok: false, error: "هذا الحقل مطلوب." };
   if (!/^\d+$/.test(t))
     return { ok: false, error: "أدخل رقمًا صحيحًا بالأرقام فقط." };
@@ -51,6 +63,7 @@ function checkRange(
 
 /** At least one letter (a field made only of digits or symbols is not a subject). */
 const HAS_LETTER = /\p{L}/u;
+
 const NAME_PATTERN = /^[\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)*$/u;
 
 export function validateStudentName(raw: string): string | null {
