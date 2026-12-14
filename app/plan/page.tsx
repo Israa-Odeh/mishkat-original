@@ -13,6 +13,7 @@ import {
   type SearchParams,
 } from "@/lib/planInputs";
 import { generatePlan } from "@/lib/plan/generatePlan";
+import { buildPdfTitle } from "@/lib/pdfFileName";
 import { quran } from "@/lib/quran";
 import { getQuranDataProblems } from "@/lib/quran/dataCheck";
 
@@ -78,7 +79,11 @@ export default async function PlanPage({
       <ExamSection material={exam.material} suffix={exam.suffix} />
       <PlanActions
         editHref={`/plan/new?${serializePlanInputs(values)}`}
-        documentTitle={`خطة ${values.studentName.trim()}`}
+        documentTitle={buildPdfTitle(
+          values.studentName,
+          values.newStart,
+          values.newEnd,
+        )}
       />
     </div>
   );
