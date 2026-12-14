@@ -60,6 +60,11 @@ export interface SplitInput {
    * (the part of it inside the range) is ONE meeting and is never split. The rest is split by `quota` as usual.
    */
   wholeLeadingPages?: boolean;
+  /**
+   * Half-page level only: cuts also respect surah boundaries (see `chooseCut`). Cuts are still made only at ayah
+   * ends, and the surah-name / basmallah lines are never counted (positions already ignore them).
+   */
+  surahAware?: boolean;
 }
 
 /** The pages (1 and 2) that are kept whole at the half-page level. */
@@ -83,6 +88,102 @@ const nearest = (
   }
   return best;
 };
+
+/** How far (as a fraction of a page) a surah end may be from the middle of the page and still be used as the cut. */
+const SURAH_END_TOLERANCE = 0.15;
+/** A surah this short (in pages) or shorter is never split. */
+const SHORT_SURAH_PAGES = 0.5;
+
+interface SurahInfo {
+  verses: number[]; // index = surah number
+  short: boolean[]; // index = surah number: length <= SHORT_SURAH_PAGES
+}
+
+const surahInfoCache = new WeakMap<Quran, SurahInfo>();
+
+/** Verse counts and "short surah" flags, from the ayah-line positions of the whole mushaf. */
+function surahInfo(quran: Quran): SurahInfo | null {
+  const cached = surahInfoCache.get(quran);
+  if (cached) return cached;
+  const verses: number[] = [0];
+  for (let n = 1; n <= 114; n++) {
+    const s = quran.getSurah(n);
+    if (!s.ok) return null;
+    verses.push(s.value.versesCount);
+  }
+  const endOf = new Map<string, number>();
+  for (let page = 1; page <= 604; page++) {
+    const r = quran.getPageAyahEnds(page);
+    if (!r.ok) return null;
+    for (const e of r.value)
+      endOf.set(`${e.ayah.surah}:${e.ayah.ayah}`, e.endPosition);
+  }
+  const short: boolean[] = [false];
+  let prevEnd = 0;
+  for (let n = 1; n <= 114; n++) {
+    const end = endOf.get(`${n}:${verses[n]}`);
+    if (end === undefined) return null;
+    short.push(end - prevEnd <= SHORT_SURAH_PAGES + EPS);
+    prevEnd = end;
+  }
+  const info = { verses, short };
+  surahInfoCache.set(quran, info);
+  return info;
+}
+
+/**
+ * Chooses the ayah (index in `units`, within [lo, hi]) that ends a meeting whose ideal end is `target`.
+ * Without `info` it is simply the ayah end nearest to the target (the earlier ayah wins a tie).
+ * With `info` (half-page level):
+ *  - a cut inside a short surah is not allowed (such a surah is never split);
+ *  - a segment never ends with ayah 1 of a new surah;
+ *  - at the middle of a page, if a surah ends within ±15% of the middle, the cut is made there.
+ * If no ayah satisfies the rules inside [lo, hi], the plain nearest ayah end is used.
+ */
+function chooseCut(
+  units: Unit[],
+  lo: number,
+  hi: number,
+  target: number,
+  info: SurahInfo | null,
+): number {
+  const end = (u: Unit) => u.endPosition;
+  if (!info) return nearest(units, lo, hi, target, end);
+
+  const allowed: number[] = [];
+  for (let i = lo; i <= hi; i++) {
+    const { surah, ayah } = units[i].ayah;
+    if (ayah < info.verses[surah] && info.short[surah]) continue;
+    if (ayah === 1 && info.verses[surah] > 1) continue;
+    allowed.push(i);
+  }
+  if (allowed.length === 0) return nearest(units, lo, hi, target, end);
+
+  const frac = target - Math.floor(target + EPS);
+  const atPageMiddle = Math.abs(frac - 0.5) < 1e-7;
+  if (atPageMiddle) {
+    let best = -1;
+    for (const i of allowed) {
+      const { surah, ayah } = units[i].ayah;
+      if (ayah !== info.verses[surah]) continue; // not the end of a surah
+      const d = Math.abs(units[i].endPosition - target);
+      if (d > SURAH_END_TOLERANCE + EPS) continue;
+      if (best < 0 || d < Math.abs(units[best].endPosition - target) - EPS)
+        best = i;
+    }
+    if (best >= 0) return best;
+  }
+
+  let best = allowed[0];
+  for (const i of allowed) {
+    if (
+      Math.abs(units[i].endPosition - target) <
+      Math.abs(units[best].endPosition - target) - EPS
+    )
+      best = i;
+  }
+  return best;
+}
 
 function toParts(startPos: number, endPos: number): PagePart[] {
   const parts: PagePart[] = [];
@@ -155,6 +256,7 @@ export function splitRange(
   const rangeSnapped =
     Math.abs(S - startPosition) > EPS || Math.abs(E - endPosition) > EPS;
 
+  const info = input.surahAware ? surahInfo(quran) : null;
   const cuts: number[] = []; // index of the last ayah of every meeting except the final one
   let prevCut = first - 1;
 
@@ -190,13 +292,7 @@ export function splitRange(
     for (let k = 1; k < meetings; k++) {
       const lo = prevCut + 1;
       const hi = last - (meetings - k);
-      const idx = nearest(
-        units,
-        lo,
-        hi,
-        tailStart + k * quota,
-        (u) => u.endPosition,
-      );
+      const idx = chooseCut(units, lo, hi, tailStart + k * quota, info);
       cuts.push(idx);
       prevCut = idx;
     }
@@ -308,5 +404,6 @@ export function splitMemorization(
     quota,
     meetingsPerWeek,
     wholeLeadingPages: level === "half",
+    surahAware: level === "half",
   });
 }

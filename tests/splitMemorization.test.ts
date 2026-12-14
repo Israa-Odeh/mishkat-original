@@ -95,23 +95,138 @@ const key = (s: {
   start: { surah: number; ayah: number };
   end: { surah: number; ayah: number };
 }) => `${s.start.surah}:${s.start.ayah}-${s.end.surah}:${s.end.ayah}`;
-for (const [page, expected] of [
-  [400, ["29:31-29:34", "29:35-29:38"]],
-  [404, ["29:64-29:67", "29:68-30:5"]],
-  [600, ["100:6-101:6", "101:7-102:8"]],
-  [502, ["45:33-46:1", "46:2-46:5"]],
+for (const [page, expected, cutQuarter] of [
+  [400, ["29:31-29:34", "29:35-29:38"], 2],
+  [404, ["29:64-29:67", "29:68-30:5"], 2],
+  [600, ["100:6-100:11", "101:1-102:8"], 1],
+  [502, ["45:33-45:37", "46:1-46:5"], 2],
+  [235, ["11:118-11:123", "12:1-12:4"], 2],
+  [591, ["86:1-86:17", "87:1-87:10"], 3],
 ] as const) {
   test(`half page: page ${page} splits as shown to the user`, () => {
     const p = plan(page, page, "half");
     assert.deepEqual(p.segments.map(key), expected);
     assert.deepEqual(p.segments[0].pageParts, [
-      { page, fromQuarter: 0, toQuarter: 2 },
+      { page, fromQuarter: 0, toQuarter: cutQuarter },
     ]);
     assert.deepEqual(p.segments[1].pageParts, [
-      { page, fromQuarter: 2, toQuarter: 4 },
+      { page, fromQuarter: cutQuarter, toQuarter: 4 },
     ]);
   });
 }
+
+// ---- surah-aware cuts at the half-page level (see "تقسيم نصف الصفحة عند التقاء السور") ----
+/** For every page where two or more surahs meet: the last ayah of its first half ("surah:ayah"). */
+const FIRST_HALF_END: ReadonlyArray<readonly [number, string]> = [
+  [106, "4:176"],
+  [221, "10:109"],
+  [235, "11:123"],
+  [255, "14:2"],
+  [267, "15:99"],
+  [293, "17:110"],
+  [312, "20:5"],
+  [359, "24:63"],
+  [385, "27:93"],
+  [396, "28:88"],
+  [404, "29:67"],
+  [434, "34:54"],
+  [440, "36:7"],
+  [458, "39:2"],
+  [467, "40:4"],
+  [489, "43:4"],
+  [502, "45:37"],
+  [515, "48:29"],
+  [520, "50:40"],
+  [523, "51:60"],
+  [528, "53:58"],
+  [531, "55:7"],
+  [534, "55:78"],
+  [537, "56:89"],
+  [545, "58:22"],
+  [551, "60:13"],
+  [554, "62:11"],
+  [564, "67:30"],
+  [566, "68:49"],
+  [568, "69:52"],
+  [570, "71:3"],
+  [575, "73:20"],
+  [577, "74:56"],
+  [578, "75:36"],
+  [580, "76:31"],
+  [583, "78:40"],
+  [586, "81:14"],
+  [587, "82:12"],
+  [589, "84:9"],
+  [590, "85:9"],
+  [591, "86:17"],
+  [592, "88:6"],
+  [593, "89:12"],
+  [594, "89:30"],
+  [595, "91:11"],
+  [596, "92:21"],
+  [597, "95:8"],
+  [598, "97:5"],
+  [599, "98:8"],
+  [600, "100:11"],
+  [601, "104:9"],
+  [602, "106:4"],
+  [603, "109:6"],
+  [604, "113:5"],
+];
+
+test("half page: all 54 pages where surahs meet are cut as in the approved table", () => {
+  const p = plan(1, 604, "half");
+  const ends = new Set(p.segments.map((s) => `${s.end.surah}:${s.end.ayah}`));
+  for (const [page, cut] of FIRST_HALF_END)
+    assert.ok(ends.has(cut), `page ${page}: expected a cut after ${cut}`);
+});
+
+test("half page: no meeting ends with only ayah 1 of a new surah (whole Quran)", () => {
+  const p = plan(1, 604, "half");
+  for (const s of p.segments)
+    if (s.end.ayah === 1) {
+      const surah = q.getSurah(s.end.surah);
+      assert.ok(surah.ok);
+      assert.equal(
+        surah.value.versesCount,
+        1,
+        `meeting ${s.meetingNumber} ends at ${s.end.surah}:1`,
+      );
+    }
+});
+
+test("half page: a short surah (half a page or less) is never split (whole Quran)", () => {
+  // the 20 surahs of half a page or less: 93, 94, 95, 97 and 99 to 114
+  const SHORT = [
+    93, 94, 95, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
+    111, 112, 113, 114,
+  ];
+  const p = plan(1, 604, "half");
+  for (const s of p.segments) {
+    if (!SHORT.includes(s.end.surah)) continue;
+    const surah = q.getSurah(s.end.surah);
+    assert.ok(surah.ok);
+    assert.equal(
+      s.end.ayah,
+      surah.value.versesCount,
+      `meeting ${s.meetingNumber} cuts inside surah ${s.end.surah}`,
+    );
+  }
+});
+
+test("half page: other levels are not affected by the surah rules", () => {
+  for (const level of ["one", "two", "four"] as const) {
+    const viaLevel = plan(1, 604, level);
+    const r = splitRange(q, {
+      startPosition: 0,
+      endPosition: 604,
+      quota: LEVEL_QUOTA[level],
+      meetingsPerWeek: 3,
+    });
+    assert.ok(r.ok);
+    assert.deepEqual(viaLevel.segments, r.value.segments, level);
+  }
+});
 
 // ---- a range ending at half a page -----------------------------------------
 test("range that ends at half a page (end position 3.5)", () => {

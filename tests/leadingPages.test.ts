@@ -107,6 +107,7 @@ test("ranges that do not touch pages 1-2 are identical to the plain split", () =
       endPosition: e,
       quota: LEVEL_QUOTA.half,
       meetingsPerWeek: 3,
+      surahAware: true, // the half level also follows the surah rules; only pages 1-2 are being compared here
     });
     assert.ok(plain.ok);
     if (plain.ok) assert.deepEqual(withRule.segments, plain.value.segments);
