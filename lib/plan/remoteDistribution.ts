@@ -58,6 +58,69 @@ function pickNearest(
 }
 
 /**
+ * The `portions - 1` cuts that end the next `portions - 1` portions, after the ayah at index `prevCut`, chosen
+ * together: only allowed ayat, portions as close as possible to `ideal` pages (least sum of squared differences,
+ * the earlier cut on a tie). Null when there are not enough allowed ayat.
+ */
+function balancedCuts(
+  units: readonly Unit[],
+  prevCut: number,
+  portions: number,
+  ideal: number,
+  allow: (unit: Unit) => boolean,
+): number[] | null {
+  if (portions <= 1) return [];
+  const last = units.length - 1;
+  const cand: number[] = [];
+  for (let i = prevCut + 1; i < last; i++) if (allow(units[i])) cand.push(i);
+  const m = cand.length;
+  if (m < portions - 1) return null;
+  const cost = (fromIdx: number, toIdx: number) => {
+    const len = units[toIdx].endPosition - units[fromIdx].startPosition;
+    return (len - ideal) * (len - ideal);
+  };
+  const INF = Number.POSITIVE_INFINITY;
+  // f[j][c]: least cost of j portions ending at candidate c
+  const f: number[][] = [];
+  const from: number[][] = [];
+  f[1] = cand.map((c) => cost(prevCut + 1, c));
+  from[1] = cand.map(() => -1);
+  for (let j = 2; j <= portions - 1; j++) {
+    f[j] = new Array<number>(m).fill(INF);
+    from[j] = new Array<number>(m).fill(-1);
+    for (let c = j - 1; c < m; c++) {
+      for (let p = j - 2; p < c; p++) {
+        if (f[j - 1][p] === INF) continue;
+        const v = f[j - 1][p] + cost(cand[p] + 1, cand[c]);
+        if (v < f[j][c] - EPS) {
+          f[j][c] = v;
+          from[j][c] = p;
+        }
+      }
+    }
+  }
+  // the final portion runs to the end of the range
+  let bestC = -1;
+  let bestV = INF;
+  for (let c = portions - 2; c < m; c++) {
+    if (f[portions - 1][c] === INF) continue;
+    const v = f[portions - 1][c] + cost(cand[c] + 1, last);
+    if (v < bestV - EPS) {
+      bestV = v;
+      bestC = c;
+    }
+  }
+  if (bestC < 0) return null;
+  const out: number[] = [];
+  let c = bestC;
+  for (let j = portions - 1; j >= 1; j--) {
+    out.unshift(cand[c]);
+    c = from[j][c];
+  }
+  return out;
+}
+
+/**
  * Splits the ayat of the range into balanced portions, cutting only at ayah ends
  * (the cut nearest to the equal-length target; the earlier one on a tie).
  * `units` must be the contiguous ayat of the range.
@@ -89,12 +152,38 @@ export function distributeRemote(
 
   const cuts: number[] = []; // index of the last ayah of every portion but the final one
   let prevCut = -1;
+  // Where some ayat may not end a portion, the cuts from the first such ayah on are chosen together
+  // (balancedCuts) so that a cut pushed away from its equal-length target cannot leave a tiny portion behind it.
+  let firstRestricted = units.length;
+  if (canCutAfter) {
+    for (let i = 0; i < units.length; i++) {
+      if (!canCutAfter(units[i])) {
+        firstRestricted = i;
+        break;
+      }
+    }
+  }
+  let triedBalanced = false;
   for (let k = 1; k < count; k++) {
     const target = S + (k * L) / count;
     const lo = prevCut + 1;
     const hi = units.length - 1 - (count - k);
     let best = pickNearest(units, lo, hi, target, canCutAfter);
     if (best < 0) best = pickNearest(units, lo, hi, target, undefined);
+    if (canCutAfter && !triedBalanced && best >= firstRestricted) {
+      triedBalanced = true;
+      const rest = balancedCuts(
+        units,
+        prevCut,
+        count - k + 1,
+        L / count,
+        canCutAfter,
+      );
+      if (rest) {
+        cuts.push(...rest);
+        break;
+      }
+    }
     cuts.push(best);
     prevCut = best;
   }

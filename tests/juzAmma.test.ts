@@ -193,6 +193,20 @@ test("remote review of Juz Amma: no portion ends inside a surah that is never cu
   }
 });
 
+test("remote review of Juz Amma: no portion is a tiny leftover (at least 60% of an equal share)", () => {
+  for (let m = 2; m <= 20; m++) {
+    const r = buildRemoteReview(q, { startPage: 582, endPage: 604 }, m);
+    assert.ok(r.ok);
+    if (!r.ok) continue;
+    const ideal = 23 / r.value.portions.length;
+    for (const p of r.value.portions)
+      assert.ok(
+        p.length >= 0.6 * ideal - 1e-9,
+        `x${m}: portion ${p.index} is ${p.length.toFixed(2)} pages (equal share ${ideal.toFixed(2)})`,
+      );
+  }
+});
+
 test("remote review: example of 20 meetings over Juz Amma", () => {
   const r = buildRemoteReview(q, { startPage: 582, endPage: 604 }, 20);
   assert.ok(r.ok);
