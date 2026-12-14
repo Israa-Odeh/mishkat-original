@@ -36,6 +36,27 @@ const fail = (message: string): PlanResult<never> => ({
   error: { code: "INTERNAL_CHECK_FAILED", message },
 });
 
+/** The ayah end nearest to `target` among [lo, hi] that passes `allow` (the earlier one on a tie); -1 when none does. */
+function pickNearest(
+  units: readonly Unit[],
+  lo: number,
+  hi: number,
+  target: number,
+  allow: ((unit: Unit) => boolean) | undefined,
+): number {
+  let best = -1;
+  for (let i = lo; i <= hi; i++) {
+    if (allow && !allow(units[i])) continue;
+    if (
+      best < 0 ||
+      Math.abs(units[i].endPosition - target) <
+        Math.abs(units[best].endPosition - target) - EPS
+    )
+      best = i;
+  }
+  return best;
+}
+
 /**
  * Splits the ayat of the range into balanced portions, cutting only at ayah ends
  * (the cut nearest to the equal-length target; the earlier one on a tie).
@@ -45,6 +66,11 @@ export function distributeRemote(
   units: readonly Unit[],
   meetingsCount: number,
   config: RemoteDistributionConfig = DEFAULT_REMOTE_CONFIG,
+  /**
+   * Optional: tells whether a portion may end at this ayah. The cut goes to the nearest ayah end that is allowed
+   * (the plain nearest one when none is).
+   */
+  canCutAfter?: (unit: Unit) => boolean,
 ): PlanResult<RemotePortion[]> {
   if (units.length === 0) return fail("لا توجد آيات في نطاق المراجعة البعيدة.");
   if (!Number.isInteger(meetingsCount) || meetingsCount < 1)
@@ -67,14 +93,8 @@ export function distributeRemote(
     const target = S + (k * L) / count;
     const lo = prevCut + 1;
     const hi = units.length - 1 - (count - k);
-    let best = lo;
-    for (let i = lo; i <= hi; i++) {
-      if (
-        Math.abs(units[i].endPosition - target) <
-        Math.abs(units[best].endPosition - target) - EPS
-      )
-        best = i;
-    }
+    let best = pickNearest(units, lo, hi, target, canCutAfter);
+    if (best < 0) best = pickNearest(units, lo, hi, target, undefined);
     cuts.push(best);
     prevCut = best;
   }

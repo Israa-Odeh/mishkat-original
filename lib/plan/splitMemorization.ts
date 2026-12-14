@@ -1,5 +1,6 @@
 import type { AyahRef } from "../quran/types";
 import type { Quran } from "../quran/quran";
+import { JUZ_AMMA_FIRST_PAGE, JUZ_AMMA_HALF_ENDS } from "./juzAmma";
 import { LEVEL_QUOTA, type MemorizationLevel } from "./levels";
 import type {
   MemorizationPlan,
@@ -98,6 +99,8 @@ const SHORT_SURAH_PAGES = 0.5;
  * is extended to finish it (so a stray line or two of a surah never starts the next meeting).
  */
 const MAX_TAIL_LINES = 2;
+/** In Juz Amma, a piece of the fixed table that is cut short by the range's edge and is shorter than this (pages) joins its neighbour. */
+const MIN_CLIPPED_PIECE = 0.25;
 
 interface SurahInfo {
   verses: number[]; // index = surah number
@@ -315,22 +318,71 @@ export function splitRange(
     }
   }
 
-  // 2. the rest: meetings of about `quota`, cut at the ayah end nearest to S' + k * quota
+  // 2. the rest. At the half-page level the part that lies in Juz Amma (pages 582-604) follows a fixed table of
+  // meetings (see juzAmma.ts); everything before it is split into meetings of about `quota`.
   let planned = 0;
   let meetings = 0;
   if (prevCut < last) {
-    const tailFirst = prevCut + 1;
-    const tailStart = units[tailFirst].startPosition;
-    planned = Math.max(1, Math.ceil((E - tailStart) / quota - 1e-7));
-    meetings = Math.min(planned, last - tailFirst + 1);
-    for (let k = 1; k < meetings; k++) {
-      const lo = prevCut + 1;
-      const hi = last - (meetings - k);
-      const idx = chooseCut(units, lo, hi, tailStart + k * quota, info);
-      cuts.push(idx);
-      prevCut = idx;
+    const juzStart = JUZ_AMMA_FIRST_PAGE - 1;
+    let juzFrom = -1; // index of the first ayah that lies in Juz Amma
+    if (info) {
+      for (let i = prevCut + 1; i <= last; i++) {
+        if (units[i].startPosition >= juzStart - EPS) {
+          juzFrom = i;
+          break;
+        }
+      }
     }
-    cuts.push(last);
+    const lastBefore = juzFrom >= 0 ? juzFrom - 1 : last;
+
+    // 2a. before Juz Amma: the ayah end nearest to S' + k * quota
+    if (lastBefore > prevCut) {
+      const tailFirst = prevCut + 1;
+      const tailStart = units[tailFirst].startPosition;
+      const tailEnd = units[lastBefore].endPosition;
+      planned = Math.max(1, Math.ceil((tailEnd - tailStart) / quota - 1e-7));
+      meetings = Math.min(planned, lastBefore - tailFirst + 1);
+      for (let k = 1; k < meetings; k++) {
+        const lo = prevCut + 1;
+        const hi = lastBefore - (meetings - k);
+        const idx = chooseCut(units, lo, hi, tailStart + k * quota, info);
+        cuts.push(idx);
+        prevCut = idx;
+      }
+      cuts.push(lastBefore);
+      prevCut = lastBefore;
+    }
+
+    // 2b. Juz Amma: the fixed meetings of the table, clipped to the range
+    if (juzFrom >= 0) {
+      const tableCuts: number[] = [];
+      for (const [surah, ayah] of JUZ_AMMA_HALF_ENDS) {
+        for (let i = juzFrom; i < last; i++) {
+          const a = units[i].ayah;
+          if (a.surah === surah && a.ayah === ayah) {
+            tableCuts.push(i);
+            break;
+          }
+        }
+      }
+      const regionStart = units[juzFrom].startPosition;
+      // a piece shorter than this at either end of the range joins its neighbour
+      if (
+        tableCuts.length > 0 &&
+        units[tableCuts[0]].endPosition - regionStart < MIN_CLIPPED_PIECE - EPS
+      )
+        tableCuts.shift();
+      if (
+        tableCuts.length > 0 &&
+        units[last].endPosition -
+          units[tableCuts[tableCuts.length - 1]].endPosition <
+          MIN_CLIPPED_PIECE - EPS
+      )
+        tableCuts.pop();
+      cuts.push(...tableCuts);
+      cuts.push(last);
+      prevCut = last;
+    }
   }
 
   const segments: MemorizedSegment[] = [];

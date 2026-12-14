@@ -6,6 +6,7 @@ import {
   type RemoteDistributionConfig,
   type RemotePortion,
 } from "./remoteDistribution";
+import { isAllowedJuzAmmaCut } from "./juzAmma";
 import { collectUnits, type Unit } from "./splitMemorization";
 import type { PlanResult } from "./types";
 
@@ -72,7 +73,20 @@ export function buildRemoteReview(
   if (!collected.ok) return collected;
   const units = collected.value;
 
-  const distributed = distributeRemote(units, totalMeetings, config);
+  // In Juz Amma a portion never ends inside a surah that is not cut (see juzAmma.ts), at any level.
+  const verses = new Map<number, number>();
+  const versesOf = (surah: number): number => {
+    let v = verses.get(surah);
+    if (v === undefined) {
+      const r = quran.getSurah(surah);
+      v = r.ok ? r.value.versesCount : 0;
+      verses.set(surah, v);
+    }
+    return v;
+  };
+  const distributed = distributeRemote(units, totalMeetings, config, (u) =>
+    isAllowedJuzAmmaCut(u.ayah, versesOf(u.ayah.surah)),
+  );
   if (!distributed.ok) return distributed;
   const portions = distributed.value;
 

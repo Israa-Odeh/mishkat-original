@@ -155,26 +155,9 @@ const FIRST_HALF_END: ReadonlyArray<readonly [number, string]> = [
   [580, "76:31"],
   [583, "78:40"],
   [586, "81:14"],
-  [587, "82:12"],
-  [589, "84:9"],
-  [590, "85:9"],
-  [591, "86:17"],
-  [592, "88:6"],
-  [593, "89:12"],
-  [594, "89:30"],
-  [595, "91:11"],
-  [596, "92:21"],
-  [597, "95:8"],
-  [598, "97:5"],
-  [599, "98:8"],
-  [600, "100:11"],
-  [601, "104:9"],
-  [602, "106:4"],
-  [603, "109:6"],
-  [604, "113:5"],
 ];
 
-test("half page: all 54 pages where surahs meet are cut as in the approved table", () => {
+test("half page: the pages before Juz Amma where surahs meet are cut as in the approved table (Juz Amma has its own table: juzAmma.test.ts)", () => {
   const p = plan(1, 604, "half");
   const ends = new Set(p.segments.map((s) => `${s.end.surah}:${s.end.ayah}`));
   for (const [page, cut] of FIRST_HALF_END)

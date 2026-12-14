@@ -140,7 +140,7 @@ test("other levels are untouched: pages 1 and 2 follow the plain split", () => {
   }
 });
 
-test("the whole Quran: still an exact cover, two meetings fewer than the plain split", () => {
+test("the whole Quran: still an exact cover; two meetings fewer than the plain split for pages 1-2 and seven fewer in Juz Amma", () => {
   const withRule = split(1, 604, "half");
   const plain = splitRange(q, {
     startPosition: 0,
@@ -150,7 +150,7 @@ test("the whole Quran: still an exact cover, two meetings fewer than the plain s
   });
   assert.ok(plain.ok);
   if (!plain.ok) return;
-  assert.equal(withRule.segments.length, plain.value.segments.length - 2);
+  assert.equal(withRule.segments.length, plain.value.segments.length - 9);
   assert.equal(
     withRule.segments.reduce((n, s) => n + s.ayahCount, 0),
     6236,
