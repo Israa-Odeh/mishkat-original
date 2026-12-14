@@ -93,10 +93,16 @@ const nearest = (
 const SURAH_END_TOLERANCE = 0.15;
 /** A surah this short (in pages) or shorter is never split. */
 const SHORT_SURAH_PAGES = 0.5;
+/**
+ * At a page boundary, if the surah that is being recited ends within this many lines of the next page, the meeting
+ * is extended to finish it (so a stray line or two of a surah never starts the next meeting).
+ */
+const MAX_TAIL_LINES = 2;
 
 interface SurahInfo {
   verses: number[]; // index = surah number
   short: boolean[]; // index = surah number: length <= SHORT_SURAH_PAGES
+  ayahLines: number[]; // index = page: number of ayah lines on the page
 }
 
 const surahInfoCache = new WeakMap<Quran, SurahInfo>();
@@ -112,11 +118,15 @@ function surahInfo(quran: Quran): SurahInfo | null {
     verses.push(s.value.versesCount);
   }
   const endOf = new Map<string, number>();
+  const ayahLines: number[] = [0];
   for (let page = 1; page <= 604; page++) {
     const r = quran.getPageAyahEnds(page);
     if (!r.ok) return null;
     for (const e of r.value)
       endOf.set(`${e.ayah.surah}:${e.ayah.ayah}`, e.endPosition);
+    const lines = quran.getPageLines(page);
+    if (!lines.ok) return null;
+    ayahLines.push(lines.value.filter((l) => l.kind === "ayah").length);
   }
   const short: boolean[] = [false];
   let prevEnd = 0;
@@ -126,7 +136,7 @@ function surahInfo(quran: Quran): SurahInfo | null {
     short.push(end - prevEnd <= SHORT_SURAH_PAGES + EPS);
     prevEnd = end;
   }
-  const info = { verses, short };
+  const info = { verses, short, ayahLines };
   surahInfoCache.set(quran, info);
   return info;
 }
@@ -137,6 +147,8 @@ function surahInfo(quran: Quran): SurahInfo | null {
  * With `info` (half-page level):
  *  - a cut inside a short surah is not allowed (such a surah is never split);
  *  - a segment never ends with ayah 1 of a new surah;
+ *  - at a page boundary, if the surah being recited ends within MAX_TAIL_LINES lines of the next page, the cut is
+ *    made at that surah end;
  *  - at the middle of a page, if a surah ends within ±15% of the middle, the cut is made there.
  * If no ayah satisfies the rules inside [lo, hi], the plain nearest ayah end is used.
  */
@@ -160,6 +172,28 @@ function chooseCut(
   if (allowed.length === 0) return nearest(units, lo, hi, target, end);
 
   const frac = target - Math.floor(target + EPS);
+  const atPageBoundary = frac < 1e-7 || frac > 1 - 1e-7;
+  if (atPageBoundary) {
+    const page = Math.round(target) + 1; // the page that follows the boundary
+    const lines = info.ayahLines[page];
+    if (lines) {
+      const window = MAX_TAIL_LINES / lines;
+      // the ayah that ends exactly at the boundary: the surah being recited
+      let before = -1;
+      for (let i = lo - 1; i <= hi; i++)
+        if (i >= 0 && units[i].endPosition <= target + EPS) before = i;
+      // a short surah is never split anyway, so the rule is only for longer surahs
+      if (before >= 0 && !info.short[units[before].ayah.surah]) {
+        for (const i of allowed) {
+          const u = units[i];
+          if (u.endPosition <= target + EPS) continue;
+          if (u.endPosition - target > window + EPS) break;
+          if (u.ayah.surah !== units[before].ayah.surah) break;
+          if (u.ayah.ayah === info.verses[u.ayah.surah]) return i;
+        }
+      }
+    }
+  }
   const atPageMiddle = Math.abs(frac - 0.5) < 1e-7;
   if (atPageMiddle) {
     let best = -1;

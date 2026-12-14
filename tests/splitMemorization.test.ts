@@ -228,6 +228,62 @@ test("half page: other levels are not affected by the surah rules", () => {
   }
 });
 
+// ---- a surah that ends within two lines of the next page is finished by the previous meeting ----
+const TAIL_FINISHED: ReadonlyArray<readonly [number, string, string]> = [
+  [255, "13:43", "14:1"],
+  [467, "39:75", "40:1"],
+  [586, "80:42", "81:1"],
+  [589, "83:36", "84:1"],
+  [590, "84:25", "85:1"],
+  [593, "88:26", "89:1"],
+  [595, "90:20", "91:1"],
+];
+for (const [page, endsAt, nextStart] of TAIL_FINISHED) {
+  test(`half page: page ${page}: the previous surah is finished before the new one starts`, () => {
+    const p = plan(1, 604, "half");
+    const i = p.segments.findIndex(
+      (s) => `${s.end.surah}:${s.end.ayah}` === endsAt,
+    );
+    assert.ok(i >= 0, `no meeting ends at ${endsAt}`);
+    const next = p.segments[i + 1].start;
+    assert.equal(`${next.surah}:${next.ayah}`, nextStart);
+  });
+}
+
+test("half page: no page opens a meeting with one or two stray lines of the previous surah (whole Quran)", () => {
+  const SHORT = [
+    93, 94, 95, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
+    111, 112, 113, 114,
+  ];
+  const p = plan(1, 604, "half");
+  const ends = new Set(p.segments.map((s) => `${s.end.surah}:${s.end.ayah}`));
+  // found independently from the page lines
+  const lastSurahOf = (page: number) => {
+    const lines = q.getPageLines(page);
+    assert.ok(lines.ok);
+    const ay = lines.value.filter((l) => l.kind === "ayah");
+    return ay[ay.length - 1].end!.surah;
+  };
+  let checked = 0;
+  for (let page = 2; page <= 604; page++) {
+    const r = q.getPageLines(page);
+    assert.ok(r.ok);
+    const ay = r.value.filter((l) => l.kind === "ayah");
+    const surah = ay[0].start!.surah;
+    if (surah !== lastSurahOf(page - 1) || SHORT.includes(surah)) continue;
+    let n = 0;
+    while (n < ay.length && ay[n].start!.surah === surah) n++;
+    if (n === ay.length || n > 2) continue;
+    checked++;
+    const tailEnd = ay[n - 1].end!;
+    assert.ok(
+      ends.has(`${tailEnd.surah}:${tailEnd.ayah}`),
+      `page ${page}: a meeting should end at ${tailEnd.surah}:${tailEnd.ayah}`,
+    );
+  }
+  assert.equal(checked, 7);
+});
+
 // ---- a range ending at half a page -----------------------------------------
 test("range that ends at half a page (end position 3.5)", () => {
   const r = splitRange(q, {
