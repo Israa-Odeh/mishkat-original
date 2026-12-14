@@ -144,6 +144,14 @@ function surahInfo(quran: Quran): SurahInfo | null {
   return info;
 }
 
+/** A meeting may end at this ayah: not inside a short surah, and not at ayah 1 of a new surah. */
+function cutAllowed(unit: Unit, info: SurahInfo): boolean {
+  const { surah, ayah } = unit.ayah;
+  if (ayah < info.verses[surah] && info.short[surah]) return false;
+  if (ayah === 1 && info.verses[surah] > 1) return false;
+  return true;
+}
+
 /**
  * Chooses the ayah (index in `units`, within [lo, hi]) that ends a meeting whose ideal end is `target`.
  * Without `info` it is simply the ayah end nearest to the target (the earlier ayah wins a tie).
@@ -161,18 +169,15 @@ function chooseCut(
   hi: number,
   target: number,
   info: SurahInfo | null,
-): number {
+): { index: number; tail: boolean } {
   const end = (u: Unit) => u.endPosition;
-  if (!info) return nearest(units, lo, hi, target, end);
+  if (!info) return { index: nearest(units, lo, hi, target, end), tail: false };
 
   const allowed: number[] = [];
-  for (let i = lo; i <= hi; i++) {
-    const { surah, ayah } = units[i].ayah;
-    if (ayah < info.verses[surah] && info.short[surah]) continue;
-    if (ayah === 1 && info.verses[surah] > 1) continue;
-    allowed.push(i);
-  }
-  if (allowed.length === 0) return nearest(units, lo, hi, target, end);
+  for (let i = lo; i <= hi; i++)
+    if (cutAllowed(units[i], info)) allowed.push(i);
+  if (allowed.length === 0)
+    return { index: nearest(units, lo, hi, target, end), tail: false };
 
   const frac = target - Math.floor(target + EPS);
   const atPageBoundary = frac < 1e-7 || frac > 1 - 1e-7;
@@ -192,7 +197,8 @@ function chooseCut(
           if (u.endPosition <= target + EPS) continue;
           if (u.endPosition - target > window + EPS) break;
           if (u.ayah.surah !== units[before].ayah.surah) break;
-          if (u.ayah.ayah === info.verses[u.ayah.surah]) return i;
+          if (u.ayah.ayah === info.verses[u.ayah.surah])
+            return { index: i, tail: true };
         }
       }
     }
@@ -208,7 +214,7 @@ function chooseCut(
       if (best < 0 || d < Math.abs(units[best].endPosition - target) - EPS)
         best = i;
     }
-    if (best >= 0) return best;
+    if (best >= 0) return { index: best, tail: false };
   }
 
   let best = allowed[0];
@@ -219,7 +225,7 @@ function chooseCut(
     )
       best = i;
   }
-  return best;
+  return { index: best, tail: false };
 }
 
 function toParts(startPos: number, endPos: number): PagePart[] {
@@ -342,12 +348,45 @@ export function splitRange(
       const tailEnd = units[lastBefore].endPosition;
       planned = Math.max(1, Math.ceil((tailEnd - tailStart) / quota - 1e-7));
       meetings = Math.min(planned, lastBefore - tailFirst + 1);
+      const forced = new Map<number, number>(); // meeting number -> its last ayah, set by the rebalancing below
       for (let k = 1; k < meetings; k++) {
         const lo = prevCut + 1;
         const hi = lastBefore - (meetings - k);
-        const idx = chooseCut(units, lo, hi, tailStart + k * quota, info);
+        const fixed = forced.get(k);
+        const pick =
+          fixed !== undefined
+            ? { index: fixed, tail: false }
+            : chooseCut(units, lo, hi, tailStart + k * quota, info);
+        const idx = pick.index;
         cuts.push(idx);
         prevCut = idx;
+        // The previous meeting went past the page boundary to finish a surah, so the next one starts later than
+        // planned. Share what is left of the two following meetings evenly instead of leaving one of them short.
+        if (info && pick.tail && k + 1 < meetings) {
+          const e2 =
+            k + 2 < meetings
+              ? chooseCut(
+                  units,
+                  idx + 2,
+                  lastBefore - (meetings - (k + 2)),
+                  tailStart + (k + 2) * quota,
+                  info,
+                ).index
+              : lastBefore;
+          let best = -1;
+          let bestGap = Infinity;
+          for (let m = idx + 1; m < e2; m++) {
+            if (!cutAllowed(units[m], info)) continue;
+            const a = units[m].endPosition - units[idx].endPosition;
+            const b = units[e2].endPosition - units[m].endPosition;
+            const gap = Math.abs(a - b);
+            if (gap < bestGap - EPS) {
+              bestGap = gap;
+              best = m;
+            }
+          }
+          if (best >= 0) forced.set(k + 1, best);
+        }
       }
       cuts.push(lastBefore);
       prevCut = lastBefore;

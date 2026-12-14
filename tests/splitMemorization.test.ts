@@ -121,7 +121,7 @@ const FIRST_HALF_END: ReadonlyArray<readonly [number, string]> = [
   [106, "4:176"],
   [221, "10:109"],
   [235, "11:123"],
-  [255, "14:2"],
+  [255, "14:3"],
   [267, "15:99"],
   [293, "17:110"],
   [312, "20:5"],
@@ -132,7 +132,7 @@ const FIRST_HALF_END: ReadonlyArray<readonly [number, string]> = [
   [434, "34:54"],
   [440, "36:7"],
   [458, "39:2"],
-  [467, "40:4"],
+  [467, "40:5"],
   [489, "43:4"],
   [502, "45:37"],
   [515, "48:29"],
@@ -230,6 +230,31 @@ for (const [page, endsAt, nextStart] of TAIL_FINISHED) {
     assert.ok(i >= 0, `no meeting ends at ${endsAt}`);
     const next = p.segments[i + 1].start;
     assert.equal(`${next.surah}:${next.ayah}`, nextStart);
+  });
+}
+
+// after the tail of a surah moves a cut past the page boundary, the next two meetings share what is left evenly
+const REBALANCED: ReadonlyArray<readonly [string, string, string, string]> = [
+  ["13:43", "14:1-14:3", "14:4-14:5", "0.45 / 0.39"],
+  ["39:75", "40:1-40:5", "40:6-40:7", "0.49 / 0.36"],
+];
+for (const [tail, first, second, loads] of REBALANCED) {
+  test(`half page: after ${tail} the next two meetings are ${first} and ${second} (${loads})`, () => {
+    const p = plan(1, 604, "half");
+    const i = p.segments.findIndex(
+      (s) => `${s.end.surah}:${s.end.ayah}` === tail,
+    );
+    assert.ok(i >= 0);
+    const label = (n: number) => {
+      const s = p.segments[i + n];
+      return `${s.start.surah}:${s.start.ayah}-${s.end.surah}:${s.end.ayah}`;
+    };
+    assert.equal(label(1), first);
+    assert.equal(label(2), second);
+    assert.equal(
+      `${p.segments[i + 1].length.toFixed(2)} / ${p.segments[i + 2].length.toFixed(2)}`,
+      loads,
+    );
   });
 }
 
